@@ -36,6 +36,7 @@ the underlying work.
 | `main.cjs`          | Creates Electron windows and registers every IPC handler.                        |
 | `preload.js`        | Exposes the safe `window.electron` API to the renderer.                          |
 | `electron/book-storage.cjs` | Implements testable book and reading-data persistence.                 |
+| `electron/context-confidence.cjs` | Scores passages and picks how much context to use.               |
 | `scripts/start.cjs` | Starts Vite, waits until it is reachable, and then launches Electron.             |
 | `src/electron.d.ts` | TypeScript definitions for the preload API and annotations.                      |
 
@@ -78,6 +79,18 @@ The component sends the selected text to `ExplainButton.tsx`, which:
 2. Calls the local explanation endpoint through IPC.
 3. Saves the explanation and text-range anchor as an annotation.
 4. Supports a short follow-up conversation about the passage.
+
+### How much context Folio reads
+
+With surrounding context turned on, Folio reads one sentence on each side of
+the selection first. Before explaining, it asks the local model whether that
+passage is enough, and uses the probability of a "Yes" answer as a confidence
+score from 0 to 1.
+
+If the score is at least 0.7, Folio explains the text with what it has. If it
+is lower, Folio reads three sentences on each side and checks again, then goes
+up to eight. If the check fails, it uses three. Follow-up questions use the
+same context as the explanation. Folio only reads from the current page.
 
 ## Persistence
 

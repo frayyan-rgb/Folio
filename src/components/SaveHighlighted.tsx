@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import ExplainButton from "./ExplainButton";
 
+// Sentences read on each side of the selection, from smallest to largest.
+const CONTEXT_RANGES = [1, 3, 8];
+
 const normaliseText = (text: string) => text.replace(/\s+/g, " ").trim();
 
 const getSelectionOnlyContext = (selectedText: string) => {
@@ -12,6 +15,7 @@ const getContextualText = (
   selectedText: string,
   pageText: string,
   occurrenceIndex: number,
+  sentencesPerSide: number,
 ) => {
   const cleanedSelection = normaliseText(selectedText);
   const cleanedPageText = normaliseText(pageText);
@@ -51,13 +55,13 @@ const getContextualText = (
   }
 
   const before = sentences
-    .slice(Math.max(0, firstSentenceIndex - 2), firstSentenceIndex)
+    .slice(Math.max(0, firstSentenceIndex - sentencesPerSide), firstSentenceIndex)
     .map((sentence) => sentence.text);
   const usageSentences = sentences
     .slice(firstSentenceIndex, lastSentenceIndex + 1)
     .map((sentence) => sentence.text);
   const after = sentences
-    .slice(lastSentenceIndex + 1, lastSentenceIndex + 3)
+    .slice(lastSentenceIndex + 1, lastSentenceIndex + 1 + sentencesPerSide)
     .map((sentence) => sentence.text);
   const nearbyText = [...before, ...after].join(" ") || "None";
 
@@ -68,6 +72,7 @@ const getContextualTextFromRange = (
   selectedText: string,
   range: Range,
   fallbackPageText: string,
+  sentencesPerSide: number,
 ) => {
   const textLayer =
     (range.startContainer instanceof Element
@@ -80,6 +85,7 @@ const getContextualTextFromRange = (
       selectedText,
       fallbackPageText,
       getSelectionOccurrence(range, selectedText),
+      sentencesPerSide,
     );
   }
 
@@ -110,18 +116,35 @@ const getContextualTextFromRange = (
       .match(/[^.!?]+(?:[.!?]+|$)/g)
       ?.map(normaliseText)
       .filter(Boolean)
-      .slice(-2) ?? [];
+      .slice(-sentencesPerSide) ?? [];
   const afterSentences =
     after
       .slice(afterBoundary + 1)
       .match(/[^.!?]+(?:[.!?]+|$)/g)
       ?.map(normaliseText)
       .filter(Boolean)
-      .slice(0, 2) ?? [];
+      .slice(0, sentencesPerSide) ?? [];
   const nearbyText = [...beforeSentences, ...afterSentences].join(" ") || "None";
 
   return `Primary text:\n${normaliseText(selectedText)}\n\nUsage sentence:\n${usageSentence}\n\nNearby sentences:\n${nearbyText}`;
 };
+
+const getContextualTexts = (
+  selectedText: string,
+  range: Range,
+  fallbackPageText: string,
+) => [
+  ...new Set(
+    CONTEXT_RANGES.map((sentencesPerSide) =>
+      getContextualTextFromRange(
+        selectedText,
+        range,
+        fallbackPageText,
+        sentencesPerSide,
+      ),
+    ),
+  ),
+];
 
 const getSelectionOccurrence = (range: Range, selectedText: string) => {
   const textLayer =
@@ -236,7 +259,7 @@ const SaveHighlighted = ({ pageText, bookId, pageNumber }: Props) => {
     x: number;
     y: number;
     selectionOnlyContext: string;
-    contextualText: string;
+    contextualTexts: string[];
     anchor: RangeAnchor;
     selectionRects: DOMRect[];
     initialExplanation?: string;
@@ -323,7 +346,7 @@ const SaveHighlighted = ({ pageText, bookId, pageNumber }: Props) => {
             x: rect.x,
             y: rect.y,
             selectionOnlyContext: getSelectionOnlyContext(text),
-            contextualText: getContextualTextFromRange(
+            contextualTexts: getContextualTexts(
               text,
               range,
               pageText,
@@ -368,7 +391,7 @@ const SaveHighlighted = ({ pageText, bookId, pageNumber }: Props) => {
         x: rect.x,
         y: rect.y,
         selectionOnlyContext: getSelectionOnlyContext(annotation.selectedText),
-        contextualText: getSelectionOnlyContext(annotation.selectedText),
+        contextualTexts: [getSelectionOnlyContext(annotation.selectedText)],
         anchor: annotation,
         selectionRects: [],
         initialExplanation: annotation.explanation,
@@ -387,7 +410,7 @@ const SaveHighlighted = ({ pageText, bookId, pageNumber }: Props) => {
           x={popup.x}
           y={popup.y}
           selectionOnlyContext={popup.selectionOnlyContext}
-          contextualText={popup.contextualText}
+          contextualTexts={popup.contextualTexts}
           initialExplanation={popup.initialExplanation}
           selectionRects={popup.selectionRects}
           getSelectionRects={() => {

@@ -6,7 +6,7 @@ type Props = {
   x: number;
   y: number;
   selectionOnlyContext: string;
-  contextualText: string;
+  contextualTexts: string[];
   initialExplanation?: string;
   selectionRects: DOMRect[];
   getSelectionRects?: () => DOMRect[];
@@ -35,7 +35,7 @@ const ExplainButton = ({
   x,
   y,
   selectionOnlyContext,
-  contextualText,
+  contextualTexts,
   initialExplanation,
   selectionRects,
   getSelectionRects,
@@ -45,6 +45,7 @@ const ExplainButton = ({
   onClose,
 }: Props) => {
   const [explanation, setExplanation] = useState<string | null>(initialExplanation ?? null);
+  const [explainedContext, setExplainedContext] = useState(selectionOnlyContext);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [saved, setSaved] = useState(Boolean(initialExplanation));
   const [isAbsorbing, setIsAbsorbing] = useState(false);
@@ -100,10 +101,11 @@ const ExplainButton = ({
     try {
       const result = await window.electron.explainText(
         text,
-        useContext ? contextualText : selectionOnlyContext,
+        useContext ? contextualTexts : [selectionOnlyContext],
         useContext,
       );
-      setExplanation(result);
+      setExplanation(result.explanation);
+      setExplainedContext(result.context);
     } catch (error) {
       console.error("Local AI error:", error);
       setErrorMessage(
@@ -131,7 +133,7 @@ const ExplainButton = ({
     try {
       const answer = await window.electron.askFollowUp(
         text,
-        useContext ? contextualText : selectionOnlyContext,
+        explainedContext,
         explanation,
         followUps,
         question,

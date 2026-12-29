@@ -18,8 +18,8 @@ contextBridge.exposeInMainWorld("electron", {
   deleteAnnotation: (bookId, annotationId) =>
     ipcRenderer.invoke("delete-annotation", bookId, annotationId),
   deleteImage: (fileName) => ipcRenderer.invoke("delete-image", fileName),
-  explainText: (text, surrounding, contextEnabled) =>
-    ipcRenderer.invoke("explain-text", text, surrounding, contextEnabled),
+  explainText: (text, contexts, contextEnabled) =>
+    ipcRenderer.invoke("explain-text", text, contexts, contextEnabled),
   askFollowUp: (text, surrounding, explanation, history, question) =>
     ipcRenderer.invoke(
       "ask-follow-up",

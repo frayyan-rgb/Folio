@@ -39,9 +39,9 @@ interface Window {
     deleteImage: (fileName: string) => Promise<{ success: boolean }>;
     explainText: (
       text: string,
-      surrounding: string,
+      contexts: string[],
       contextEnabled: boolean,
-    ) => Promise<string>;
+    ) => Promise<{ explanation: string; context: string }>;
     askFollowUp: (
       text: string,
       surrounding: string,

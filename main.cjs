@@ -10,6 +10,10 @@ const {
   saveBookFile,
   saveReadingProgress,
 } = require("./electron/book-storage.cjs");
+const {
+  chooseContext,
+  getConfidenceScore,
+} = require("./electron/context-confidence.cjs");
 const isDev = !app.isPackaged;
 const LOCAL_AI_BASE_URL = "http://127.0.0.1:8080";
 const LOCAL_AI_MODELS = {
@@ -239,8 +243,46 @@ ipcMain.handle("delete-image", async (event, fileName) => {
   return { success: true };
 });
 
-ipcMain.handle("explain-text", async (_event, text, surrounding, contextEnabled) => {
+const scoreContext = async (text, context) => {
+  try {
+    const response = await fetch(`${LOCAL_AI_BASE_URL}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "local-model",
+        messages: [
+          {
+            role: "system",
+            content:
+              "You check whether a passage has enough information to explain a piece of text from it. Answer with only Yes or No.",
+          },
+          {
+            role: "user",
+            content: `Selected text:\n${text}\n\nPassage evidence:\n${context}\n\nIs this passage enough to clearly explain what the selected text means here?`,
+          },
+        ],
+        temperature: 0,
+        max_tokens: 1,
+        logprobs: true,
+        top_logprobs: 10,
+      }),
+    });
+    if (!response.ok) return null;
+
+    const data = await response.json();
+    return getConfidenceScore(
+      data.choices?.[0]?.logprobs?.content?.[0]?.top_logprobs,
+    );
+  } catch {
+    return null;
+  }
+};
+
+ipcMain.handle("explain-text", async (_event, text, contexts, contextEnabled) => {
   const contextualMode = Boolean(contextEnabled);
+  const surrounding = await chooseContext(contexts, (context) =>
+    scoreContext(text, context),
+  );
   const response = await fetch(`${LOCAL_AI_BASE_URL}/v1/chat/completions`, {
     method: "POST",
     headers: {
@@ -277,7 +319,7 @@ ipcMain.handle("explain-text", async (_event, text, surrounding, contextEnabled)
     throw new Error("Local AI returned an empty response");
   }
 
-  return explanation;
+  return { explanation, context: surrounding };
 });
 
 ipcMain.handle(
